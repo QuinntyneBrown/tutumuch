@@ -65,7 +65,7 @@ by the `Administrator` role check of `L2-010`. That is the only administrator fe
 ## Folder structure (MANDATORY)
 
 This layout is required. Every file you create must land in one of the folders below;
-never invent a parallel folder, rename one of these, or put code outside `src/` and
+never invent a parallel folder, rename one of these, or put product code outside `src/` and
 `tests/`. If a design seems to need a folder that is not listed, add it to this section
 first and record the change as an ADR.
 
@@ -73,9 +73,12 @@ first and record the change as an ADR.
 tutumuch/
 ├── AGENTS.md
 ├── README.md
-├── .github/workflows/          ci.yml runs `npm run verify` on ubuntu-latest; deploy.yml deploys green pushes to main
+├── package.json                root command for the local issues viewer
+├── tools/issues-viewer/        standalone developer tool (ADR general/0011)
+├── .github/workflows/          deploy.yml publishes and deploys pushes to main
 ├── deploy/                      production stack: compose, Dockerfiles, Caddyfile, cloud-init (ADR platform/0012)
 ├── docs/
+│   ├── issues/                 numbered Markdown issues, README and template
 │   ├── journeys.md              user journeys with effort
 │   ├── deployment.md            production host, deploy workflow, rollback
 │   ├── specs/                   L1.md and L2.md requirements
@@ -174,9 +177,15 @@ library per area, all registered in `angular.json`. Follow these rules:
   `docs/design-system/` and the library first. Do not work around it in the app.
 - Keep `docs/screen-composition.md` aligned with the mocks and `docs/design-system/`.
 
+## Issue tracking
+
+Track work in [docs/issues/](docs/issues/README.md). Create each numbered issue from
+[the template](docs/issues/TEMPLATE.md) and browse issues with `npm run issues` at the
+repository root. Do not use GitHub Issues.
+
 ## Working in this repository
 
-- Run `npm run verify` in `src/frontend` before every commit; it is the same command CI runs
+- Run `npm run verify` in `src/frontend` locally before every commit
   (`L2-071`, [ADR-0002](docs/adr/platform/0002-single-verify-command.md)).
 - Change mocks in `docs/mocks/_build/screens_*.py`, then run
   `python docs/mocks/_build/build.py` and

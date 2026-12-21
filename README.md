@@ -87,7 +87,7 @@ npx playwright install chromium
 npm run verify
 ```
 
-`npm run verify` is the same command CI runs. It restores, format-checks, builds and tests the backend, lints the frontend with Prettier and ESLint, builds every Angular library and the application, and runs the Playwright tests. It stops at the first failure.
+`npm run verify` runs locally. It restores, format-checks, builds and tests the backend, lints the frontend with Prettier and ESLint, builds every Angular library and the application, and runs the Playwright tests. It stops at the first failure.
 
 ### Run locally
 
@@ -179,7 +179,7 @@ Backend tests use in-memory substitutes and never connect to a real database. Pl
 
 ## Deployment
 
-Every push to `main` deploys to `https://tutumuch.kids` (the marketing page) and `https://uat.tutumuch.kids` (the full application, on the same API and database) once CI's `npm run verify` passes: the Deploy workflow builds the four images, pushes them to GitHub Container Registry, migrates the database, restarts the Docker Compose stack on one small Azure Linux VM and checks `/api/health` and the UAT host. Run the Deploy workflow by hand with an older commit SHA to roll back. See [docs/deployment.md](docs/deployment.md) and ADR platform/0012.
+Every push to `main` deploys to `https://tutumuch.kids` (the marketing page) and `https://uat.tutumuch.kids` (the full application, on the same API and database). The Deploy workflow builds the four images, pushes them to GitHub Container Registry, migrates the database and restarts the Docker Compose stack on one small Azure Linux VM. Run the Deploy workflow by hand with an older commit SHA to roll back. See [docs/deployment.md](docs/deployment.md) and ADR platform/0015.
 
 ## API reference
 
@@ -231,7 +231,7 @@ Architecture decisions are recorded in [docs/adr](docs/adr).
 
 ```text
 tutumuch/
-├── .github/                 CI and deploy workflows, issue and pull request templates
+├── .github/                 Deploy workflow, issue and pull request templates
 ├── deploy/                  Production stack: Docker Compose, Dockerfiles, Caddyfile, cloud-init
 ├── docs/                    Journeys, specs, mocks, design system, designs, estimates, ADRs
 ├── src/

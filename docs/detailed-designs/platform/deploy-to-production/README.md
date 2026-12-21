@@ -3,7 +3,7 @@
 ## Overview
 
 TuTuMuch is a marketplace for all things young girls, used by only a few members. This
-feature, part of the `platform` subsystem, takes every push to `main` that passes CI live
+feature, part of the `platform` subsystem, takes every push to `main` live
 at `https://tutumuch.kids` with no manual step, on one low-cost Azure Linux VM running
 Docker Compose, Caddy and an Azure SQL Basic database. It mirrors 12L's pipeline
 (12L commits `dac2085` and `56e2df9`) and refines `L1-018` and `L1-019` through `L2-084`
@@ -11,12 +11,11 @@ to `L2-086` ([ADR platform/0012](../../../adr/platform/0012-low-cost-single-vm-c
 
 Terms used below:
 
-- **CI** — `.github/workflows/ci.yml`, whose `verify` job runs `npm run verify` (`L2-071`)
 - **Deploy** — `.github/workflows/deploy.yml`
 - **the VM** — the B1s or B1ms Ubuntu host built by `deploy/cloud-init.yaml`
 - **the stack** — `deploy/docker-compose.yml` in `/opt/tutumuch` on the VM
 - **deploy SHA** — the commit deployed: the `ref` input when run by hand, otherwise the
-  CI run's `head_sha`
+  pushed commit SHA
 
 Who uses it: the owner, who merges to `main` and, rarely, rolls back. It adds no API
 endpoint and changes no application code. Deliberately left out: staging, blue-green or
@@ -25,13 +24,10 @@ performance gate ([ADR general/0002](../../../adr/general/0002-no-load-or-scale-
 
 ## Description
 
-### Trigger and gate (`L2-084`)
+### Trigger (`L2-084`)
 
-`deploy.yml` runs on `workflow_run` of `CI` (`types: [completed]`, `branches: [main]`)
-and on `workflow_dispatch` with an optional `ref` input. The build job runs only when
-the event is `workflow_dispatch`, or the CI run's `event` is `push` and its `conclusion`
-is `success`, so a red CI run or a pull request run never deploys. Every job checks out
-and tags with `DEPLOY_SHA = inputs.ref || github.event.workflow_run.head_sha || github.sha`.
+`deploy.yml` runs directly on pushes to `main` and on manual dispatch. Both jobs check out
+`inputs.ref || github.sha` and use the checked-out commit SHA for image tags.
 The `deploy-production` concurrency group queues deploys; none is cancelled.
 
 ### Build (`L2-084`, `L2-085`)
@@ -58,9 +54,7 @@ The deploy job uses `environment: production` (`contents: read`, `packages: read
    A failed migration exits the script before `up -d`, so the old containers keep running.
    The script also rewrites `SITE_ADDRESS` in `.env` from `SITE_HOST` (apex, `www`, `uat`)
    so Caddy holds a certificate for each host ([ADR platform/0013](../../../adr/platform/0013-uat-host-in-the-production-web-image.md), `L2-087`).
-5. **Smoke test** — poll `https://$SITE_HOST/api/health` 20 times, 6 seconds apart; no 200
-   fails the run; then the same for `https://uat.$SITE_HOST/` (`L2-087`). The health endpoint needs no database
-   ([ADR platform/0004](../../../adr/platform/0004-health-check-without-database.md)).
+
 
 ### Stack on a small VM (`L2-084`)
 
@@ -94,17 +88,17 @@ compatible migration first.
 
 The testing rules forbid Docker and a live database in tests, so the checks are static:
 an xUnit test reads `deploy.yml`, `docker-compose.yml` and `Caddyfile` from the
-repository and asserts the trigger and gate, the `-T migrator < /dev/null` line before
-`up -d`, `set -euo pipefail`, the smoke test, the permissions, `umask 077`, no `echo` of a
+repository and asserts the push trigger, the `-T migrator < /dev/null` line before
+`up -d`, `set -euo pipefail`, the absence of smoke tests, the permissions, `umask 077`, no `echo` of a
 secret, the memory limits, the log rotation, the `no-cache` rule, and the `uat` host
-block, output folders and smoke test (`L2-087`).
+block and output folders (`L2-087`).
 `HealthEndpointTests` keeps covering `/api/health` without a database.
 
 ## Requirements
 
 | L2 ID | Refines (L1) | Requirement |
 |-------|--------------|-------------|
-| `L2-084` | `L1-018`, `L1-019` | Deploy every green push to `main`; migrate before restart; health check fails the run; small-VM limits; `no-cache` entry page. |
+| `L2-084` | `L1-018`, `L1-019` | Deploy every push to `main`; migrate before restart; small-VM limits; `no-cache` entry page. |
 | `L2-085` | `L1-013`, `L1-018` | Secrets only in the `production` environment and the VM `.env`; least permissions. |
 | `L2-086` | `L1-018` | Roll back by redeploying an older SHA or setting `IMAGE_TAG`. |
 

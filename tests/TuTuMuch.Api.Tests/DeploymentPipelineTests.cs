@@ -1,7 +1,7 @@
 // Architecture Test
 // Traces to: L2-084, L2-085, L2-086, L2-087, L2-095
-// Description: The deploy workflow, compose stack and Caddyfile deploy only green pushes to main, migrate before
-// the restart, fail on a bad health check, keep secrets scoped, fit a small VM, never cache index.html and serve the
+// Description: The deploy workflow, compose stack and Caddyfile deploy pushes to main, migrate before
+// the restart, keep secrets scoped, fit a small VM, never cache index.html and serve the
 // full application on the uat host from the same image, and pass the launch phase (default 1) to api and worker.
 
 using System.Text.RegularExpressions;
@@ -17,12 +17,12 @@ public sealed partial class DeploymentPipelineTests
     private static readonly string WebDockerfile = Read("deploy/web/Dockerfile");
 
     [Fact]
-    public void Deploy_runs_after_a_successful_ci_push_to_main()
+    public void Deploy_runs_directly_on_push_to_main()
     {
-        Assert.Matches(@"workflow_run:\s*\n\s+workflows: \[CI\]\s*\n\s+types: \[completed\]\s*\n\s+branches: \[main\]", Workflow);
-        Assert.Contains("github.event.workflow_run.conclusion == 'success'", Workflow);
-        Assert.Contains("github.event.workflow_run.event == 'push'", Workflow);
-        Assert.DoesNotMatch(@"\n  push:", Workflow);
+        Assert.Matches(@"\n  push:\s*\n\s+branches: \[main\]", Workflow);
+        Assert.DoesNotContain("workflow_run", Workflow);
+        Assert.DoesNotContain("pull_request", Workflow);
+        Assert.False(File.Exists(Path.Combine(Root, ".github/workflows/ci.yml")));
     }
 
     [Fact]
@@ -30,9 +30,9 @@ public sealed partial class DeploymentPipelineTests
     {
         Assert.Contains("workflow_dispatch:", Workflow);
         Assert.Matches(@"inputs:\s*\n\s+ref:", Workflow);
-        Assert.Contains("inputs.ref || github.event.workflow_run.head_sha || github.sha", Workflow);
-        Assert.Contains("ref: ${{ env.DEPLOY_SHA }}", Workflow);
-        Assert.Contains("IMAGE_TAG=${{ env.DEPLOY_SHA }}", Workflow);
+        Assert.Contains("inputs.ref || github.sha", Workflow);
+        Assert.Contains("ref: ${{ inputs.ref || github.sha }}", Workflow);
+        Assert.Contains("IMAGE_TAG=${{ steps.source.outputs.commit }}", Workflow);
     }
 
     [Fact]
@@ -53,10 +53,11 @@ public sealed partial class DeploymentPipelineTests
     }
 
     [Fact]
-    public void A_failed_health_check_fails_the_run()
+    public void Deploy_skips_verification_and_smoke_tests()
     {
-        Assert.Contains("curl -fsS \"https://${SITE_HOST}/api/health\" && exit 0", Workflow);
-        Assert.Contains("echo \"health check failed\" && exit 1", Workflow);
+        Assert.DoesNotContain("npm run verify", Workflow);
+        Assert.DoesNotContain("curl ", Workflow);
+        Assert.DoesNotContain("Check deploy SHA", Workflow);
     }
 
     [Fact]
@@ -118,11 +119,9 @@ public sealed partial class DeploymentPipelineTests
     }
 
     [Fact]
-    public void The_deploy_sets_every_site_host_and_smoke_tests_uat()
+    public void The_deploy_sets_every_site_host()
     {
         Assert.Contains("printf 'SITE_ADDRESS=%s, www.%s, uat.%s\\n'", Workflow);
-        Assert.Contains("curl -fsS -o /dev/null \"https://uat.${SITE_HOST}/\" && exit 0", Workflow);
-        Assert.Contains("echo \"uat check failed\" && exit 1", Workflow);
     }
 
     [Theory]

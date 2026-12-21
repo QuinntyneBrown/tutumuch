@@ -3,9 +3,8 @@
 TuTuMuch runs in production on one small Azure Linux VM with Docker Compose, backed by an
 Azure SQL Database, at `tutumuch.kids` (the marketing page) and `uat.tutumuch.kids` (the full
 application, for user acceptance testing, on the same API and database). Every push to
-`main` is deployed automatically to both hosts once CI's `npm run verify` has passed on it;
-there is no manual step. The setup is sized for a
-few users and mirrors 12L's ([ADR platform/0012](adr/platform/0012-low-cost-single-vm-continuous-deployment.md),
+`main` is deployed automatically to both hosts. The setup is sized for a
+few users and mirrors 12L's ([ADR platform/0015](adr/platform/0015-publish-on-push.md),
 `L2-084` to `L2-086`, [design](detailed-designs/platform/deploy-to-production/README.md)).
 
 ## Topology
@@ -36,12 +35,11 @@ All of it is defined in [`deploy/`](../deploy):
 
 ## Deployment workflow
 
-[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) starts when a `CI` run for a
-push to `main` succeeds (`workflow_run`). A failed CI run, or a run for a pull request,
-deploys nothing. Deploys queue in the `deploy-production` group and never overlap.
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs directly on pushes to `main` or by manual dispatch.
+Pull requests do not trigger a workflow. Deploys queue in the `deploy-production` group and never overlap.
 
 1. **build** (the only job allowed to write packages): builds `tutumuch-api`,
-   `tutumuch-worker`, `tutumuch-migrator` and `tutumuch-web` from the commit CI tested and
+   `tutumuch-worker`, `tutumuch-migrator` and `tutumuch-web` from the selected commit and
    pushes them to GitHub Container Registry, tagged with the commit SHA and `latest`.
 2. **deploy** (`production` environment): over SSH, copies `docker-compose.yml`, logs in to
    GHCR with the job's token on stdin, sets `IMAGE_TAG` in `.env`, pulls, runs
@@ -50,11 +48,8 @@ deploys nothing. Deploys queue in the `deploy-production` group and never overla
    `<SITE_HOST>, www.<SITE_HOST>, uat.<SITE_HOST>`, so Caddy requests a certificate for
    each host and a new host needs only a DNS record. The script runs under `set -euo pipefail`, so a
    failed migration stops it before the restart and the old containers keep serving.
-3. **smoke test**: polls `https://$SITE_HOST/api/health` for up to two minutes; no 200 fails
-   the run. The health endpoint does not need the database
-   ([ADR platform/0004](adr/platform/0004-health-check-without-database.md)).
-4. **smoke test UAT**: polls `https://uat.$SITE_HOST/` for up to two minutes; no 200 fails
-   the run (Caddy may still be obtaining the certificate for a brand-new host).
+
+The workflow does not probe either host after restarting the stack.
 
 Secrets, in the repository's `production` environment only (never committed or printed):
 
@@ -121,9 +116,9 @@ dotnet user-secrets set "Auth:Google:ClientSecret" "<client secret>"
 Either:
 
 - **From GitHub**: Actions → Deploy → Run workflow, with `ref` set to the full SHA of an
-  earlier commit that passed CI. It rebuilds that commit (mostly from cache), runs the
+  earlier commit. It rebuilds that commit (mostly from cache), runs the
   migrator and restarts on images tagged with that SHA.
-- **On the VM**, without CI:
+- **On the VM**, without GitHub Actions:
 
   ```bash
   ssh azureuser@<vm-ip>
@@ -214,5 +209,5 @@ repository's usage. Check the Azure pricing calculator for your region.
 5. Point `tutumuch.kids`, `www.tutumuch.kids` and `uat.tutumuch.kids` at the VM's IP.
 6. In GitHub, create the `production` environment and set `DEPLOY_HOST`, `DEPLOY_SSH_KEY`
    and `SITE_HOST` in it.
-7. Run the Deploy workflow by hand once (or push to `main`). From then on every green push
+7. Run the Deploy workflow by hand once (or push to `main`). From then on every push
    to `main` deploys itself.

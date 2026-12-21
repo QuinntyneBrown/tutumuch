@@ -1,0 +1,7 @@
+{
+  "name": "tutumuch",
+  "private": true,
+  "scripts": {
+    "issues": "node tools/issues-viewer/server.mjs"
+  }
+}
